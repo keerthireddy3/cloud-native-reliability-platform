@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reliability-api
+  namespace: reliability
+
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: reliability-api
+
+  template:
+    metadata:
+      labels:
+        app: reliability-api
+
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+
+      containers:
+        - name: api
+          image: ghcr.io/keerthireddy3/cloud-native-reliability-platform:sha-c0df1d8fd077929e3942f516cee7036111394ce3
+          imagePullPolicy: Always
+
+          ports:
+            - name: http
+              containerPort: 5000
+
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
