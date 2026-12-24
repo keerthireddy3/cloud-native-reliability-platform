@@ -16,9 +16,18 @@ spec:
     server: https://kubernetes.default.svc
     namespace: reliability
 
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: reliability-api
+      jsonPointers:
+        - /spec/replicas
+
   syncPolicy:
     automated:
       enabled: true
       selfHeal: true
       prune: false
+    syncOptions:
+      - RespectIgnoreDifferences=true
 
