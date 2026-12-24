@@ -17,13 +17,33 @@ spec:
             - /bin/sh
             - -c
             - |
-              while true; do
-                wget -q -O /dev/null http://reliability-api.reliability.svc.cluster.local/health || true
+              worker() {
+                worker_id="$1"
+                failures=0
+                while [ "$(date +%s)" -lt "$end" ]; do
+                  if wget -O /dev/null http://reliability-api.reliability.svc.cluster.local/health; then
+                    :
+                  else
+                    failures=$((failures + 1))
+                    echo "worker $worker_id request failure" >&2
+                  fi
+                done
+                echo "worker $worker_id failures=$failures"
+              }
+
+              workers=16
+              duration=150
+              end=$(( $(date +%s) + duration ))
+              i=0
+              while [ "$i" -lt "$workers" ]; do
+                worker "$i" &
+                i=$((i + 1))
               done
+              wait
           resources:
             requests:
-              cpu: 50m
-              memory: 16Mi
+              cpu: 500m
+              memory: 64Mi
             limits:
-              cpu: 100m
-              memory: 32Mi
+              cpu: "1"
+              memory: 128Mi

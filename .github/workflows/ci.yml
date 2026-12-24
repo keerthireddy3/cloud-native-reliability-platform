@@ -69,6 +69,23 @@ jobs:
           curl -fsS --max-time 5 http://127.0.0.1:8080/
           curl -fsS --max-time 5 http://127.0.0.1:8080/health | python3 -c 'import json, sys; assert json.load(sys.stdin)["status"] == "healthy"'
 
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: reliability-api:ci
+          severity: HIGH,CRITICAL
+          format: sarif
+          output: trivy-results.sarif
+          exit-code: "0"
+
+      - name: Upload Trivy scan report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-results
+          path: trivy-results.sarif
+
       - name: Collect container logs on failure
         if: failure()
         run: docker logs reliability-api-ci || true
