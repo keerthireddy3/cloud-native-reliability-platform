@@ -26,7 +26,7 @@ spec:
             sum(rate(http_requests_total{job="reliability-api",status=~"5.."}[5m]))
             /
             sum(rate(http_requests_total{job="reliability-api"}[5m]))
-            > 0.05
+            * 100 > 5
           for: 2m
           labels:
             severity: warning
