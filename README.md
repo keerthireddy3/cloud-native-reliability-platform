@@ -24,8 +24,19 @@ See the [validation report](docs/validation.md) for test scope, observed results
 security findings, and limitations, and the [incident runbook](docs/incident-runbook.md)
 for operational troubleshooting.
 
-The original Grafana and alert screenshots are retained privately pending a
-separate review and approval to include them in the repository.
+### Observability evidence
+
+![Grafana Reliability API dashboard with three available deployment replicas during a local health-endpoint load test](docs/screenshots/grafana-hpa-scale-up.png)
+
+*Original lab capture: the HPA scaled the application to three available
+replicas while synthetic health-endpoint traffic increased. This screenshot
+predates the dashboard query and label corrections; it is not a production
+throughput benchmark.*
+
+The [alert evaluation and recovery screenshots](docs/validation.md#synthetic-alert-validation)
+show the synthetic demo rule firing and subsequently becoming inactive.
+The screenshot evidence is historical; the revised queries have separately
+passed live Prometheus API validation.
 
 ## Objectives
 
@@ -103,7 +114,8 @@ sync.
 ├── tests/load-test-job.yaml   # Bounded local load generator
 └── docs/
     ├── incident-runbook.md
-    └── validation.md
+    ├── validation.md
+    └── screenshots/          # Original Grafana and Prometheus lab evidence
 ```
 
 ## Application behavior

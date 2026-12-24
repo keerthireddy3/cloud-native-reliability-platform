@@ -41,10 +41,12 @@ each worker's failure count. The Job drove the `/health` endpoint, not a
 representative production workload. Completion alone is not a request-success
 assertion; all 16 worker summaries were inspected in the corrected run.
 
-The original Grafana capture shows three available replicas under local
-load. It predates the dashboard query/label correction and includes health
-and metrics traffic. The screenshot is retained privately pending separate
-approval for inclusion in the repository.
+![Original Grafana dashboard showing three available deployment replicas](screenshots/grafana-hpa-scale-up.png)
+
+*Original Grafana capture: three available replicas under local synthetic
+health-endpoint load. The dashboard predates the query/label corrections
+and includes health and metrics traffic. No production throughput or SLO
+is inferred from this screenshot.*
 
 ## Prometheus health
 
@@ -70,7 +72,15 @@ alert condition was then triggered and verified to:
 1. Enter the firing state.
 2. Recover when the triggering condition was removed.
 
-The screenshots show the synthetic demo rule firing and then inactive,
+**Synthetic alert firing**
+
+![Prometheus demo alert in the firing state](screenshots/prometheus-demo-alert-firing.png)
+
+**Synthetic alert recovery**
+
+![Prometheus demo alert returned to the inactive state](screenshots/prometheus-demo-alert-recovered.png)
+
+The original screenshots show the synthetic demo rule firing and then inactive,
 while the three application alert rules remained inactive. This validated
 alert evaluation and recovery behavior only. External alert delivery,
 paging, and notification integrations were not tested.
