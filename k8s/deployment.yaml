@@ -30,7 +30,7 @@ spec:
 
       containers:
         - name: api
-          image: ghcr.io/keerthireddy3/cloud-native-reliability-platform:sha-c0df1d8fd077929e3942f516cee7036111394ce3
+          image: ghcr.io/keerthireddy3/cloud-native-reliability-platform:sha-6b5df59e99bd17540e35b79774c2c26d008258ee
           imagePullPolicy: Always
 
           ports:
