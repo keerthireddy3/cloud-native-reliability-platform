@@ -1,0 +1,24 @@
+
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reliability-api
+  namespace: argocd
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/keerthireddy3/cloud-native-reliability-platform.git
+    targetRevision: main
+    path: k8s
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: reliability
+
+  syncPolicy:
+    automated:
+      enabled: true
+      selfHeal: true
+      prune: false
+
