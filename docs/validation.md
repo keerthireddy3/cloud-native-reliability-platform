@@ -151,11 +151,44 @@ The SARIF artifact from CI run #34 contained 217 vulnerability occurrences
 Of the 54 high occurrences, 53 were OS-package findings for which this report
 listed no fixed version. The remaining high finding was setuptools 70.3.0
 (CVE-2025-47273; fixed in 78.1.1). The same package had medium and low findings
-with fixed versions 83.0.0 and 84.1.0 respectively. The proposed container
-change pins setuptools 84.1.0 to address those reported package findings;
-a new successful build and SARIF scan must confirm the result. The remaining
-OS findings require ongoing base-image review; "no fixed version" in this
-report does not prove the packages are safe or unfixable forever.
+with fixed versions 83.0.0 and 84.1.0 respectively.
+
+### Verified targeted remediation
+
+An initial setuptools 84.1.0 pin passed CI but did not remove Trivy's
+setuptools 70.3.0 findings. Independent local image and final-root-filesystem
+scans reproduced the discrepancy. Local package inspection confirmed
+setuptools 84.1.0; a search identified the old version in pip's
+`_vendor/bom.cdx.json` and `_vendor/vendor.txt`. Rather than deleting
+scanner metadata or suppressing findings, the Dockerfile was changed to
+install pinned dependencies, check their consistency, and uninstall the
+build-only pip package (including its bundled dependencies) from the final
+runtime filesystem.
+
+[PR CI run 51517387623](https://github.com/keerthireddy3/cloud-native-reliability-platform/actions/runs/51517387623)
+on commit `89a6f3093cc2a75560bf85465b67b8e5d3205226` succeeded. The build
+installed setuptools 84.1.0, reported no broken requirements, and uninstalled
+pip 26.3. Three unit tests, Docker build, health and API checks, and Trivy
+artifact upload all passed. Publishing was skipped because the run was
+for a pull request.
+
+| Severity | Original scan | Hardened CI image |
+| --- | ---: | ---: |
+| Critical | 0 | 0 |
+| High | 54 | 53 |
+| Medium | 72 | 71 |
+| Low | 69 | 68 |
+| Unknown | 22 | 22 |
+| Total occurrences | 217 | 214 |
+
+The new SARIF contained no setuptools findings and no reported fixed
+versions for the remaining findings. This verifies removal of the three
+reported setuptools occurrences from the scanned candidate image, not
+elimination of all vulnerabilities. The 53 remaining high OS-package
+occurrences require ongoing base-image review; "no fixed version" in the
+report does not prove the packages are safe or unfixable forever. Application
+dependencies must be installed at build time; pip is intentionally unavailable
+in the running container.
 
 The scanned CI image is not proof of the vulnerability status of the
 older image explicitly referenced by `k8s/deployment.yaml`. The publish job
