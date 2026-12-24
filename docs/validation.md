@@ -106,11 +106,28 @@ The HPA and Job were accepted by the server. The load-test Job was also
 validated with a temporary name because Kubernetes rejects updates to an
 existing Job's immutable pod template.
 
-YAML parsing and embedded Grafana dashboard JSON parsing were verified for
-the original lab manifests. Prometheus API queries for the original dashboard
-and alert expressions were accepted. The proposed dashboard query corrections
-require a fresh local Prometheus/Grafana check before they can be described as
-live-validated.
+YAML parsing and embedded Grafana dashboard JSON parsing were verified.
+On Dec 23, 2026, the eight revised dashboard PromQL expressions were
+evaluated directly through the local Prometheus HTTP API against the
+existing Docker Desktop deployment. Each returned `success` and at least
+one time series:
+
+| Query | Returned series |
+| --- | ---: |
+| Healthy Prometheus targets | 1 |
+| Requests per second by route | 4 |
+| HTTP 4xx error rate by route | 2 |
+| HTTP 5xx error rate by route | 2 |
+| P95 request latency by route | 4 |
+| Available deployment replicas | 1 |
+| CPU utilization (% of requests) | 1 |
+| Memory working set (% of requests) | 1 |
+
+These are **series counts**, not metric values. This verifies query
+execution against live lab data; it does not establish behavior under
+every failure/no-traffic condition. The revised Grafana ConfigMap was
+not deployed in this read-only validation; visual verification after
+a separately approved deployment remains pending.
 
 ## Automated CI validation
 
@@ -196,17 +213,22 @@ rebuilds its image; exact digest promotion is a future improvement.
 
 ### Before public sharing
 
-Run a dedicated redacted secret scan of the complete Git history on the
-personal clone (for example, after installing Gitleaks from its official
-release):
+On Dec 23, 2026, Gitleaks v8.24.2 ran on the personal clone with
+`--log-opts="--all"`, redaction enabled, the repository mounted read-only,
+and container network access disabled. The scan reported **22 commits
+scanned**, approximately 69.22 KB, and **no leaks found**. This is a
+scanner result for the local refs at that time, not a guarantee that
+the repository contains no secrets.
+
+Repeat the redacted scan after subsequent commits and before publication.
+For a locally installed Gitleaks CLI:
 
 ```bash
-gitleaks git . --redact --no-banner
+gitleaks git . --redact --no-banner --log-opts="--all"
 ```
 
-Review the results privately, revoke and rotate any exposed secret, and
-remediate history as needed before changing visibility. A limited audit of
-common credential patterns is not a substitute for a dedicated scanner.
+Review results privately, revoke and rotate any exposed secret, and
+remediate history as needed before changing visibility.
 Review screenshots for personal details and credentials, and confirm image
 package access separately from repository visibility. Keep the repository
 private until these checks are complete.
