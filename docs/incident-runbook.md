@@ -2,6 +2,8 @@
 
 This runbook is for the personal single-node Docker Desktop lab. It uses
 targeted commands and does not assume cloud HA or external alert delivery.
+Before issuing any mutating command, confirm `kubectl config current-context`
+returns `docker-desktop`. Never run the recovery commands against another cluster.
 
 ## Pod failure and recovery
 
@@ -89,16 +91,17 @@ kubectl top nodes
 kubectl top pods -n reliability
 ```
 
-For the local lab only, add the flag:
+For the local lab only, if logs confirm the TLS error and the flag is absent,
+add it (Git Bash on Windows; omit `MSYS_NO_PATHCONV=1` on macOS/Linux):
 
 ```bash
-kubectl patch deployment metrics-server -n kube-system --type=json \
+MSYS_NO_PATHCONV=1 kubectl --context docker-desktop patch deployment metrics-server -n kube-system --type=json \
   -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
 kubectl rollout status deployment/metrics-server -n kube-system
 ```
 
-If the flag is not present, review the container args and add it using
-`kubectl edit deployment metrics-server -n kube-system`. Remove the flag when
+Inspect the existing args before patching; do not append a duplicate flag.
+Remove the flag when
 moving to a cluster with trusted kubelet certificates. Never use this exception
 as a production security workaround.
 
@@ -216,11 +219,15 @@ Remove only the load-test Job:
 kubectl delete -f tests/load-test-job.yaml
 ```
 
-Remove only the HPA:
+Remove only the HPA in a non-GitOps test:
 
 ```bash
 kubectl delete -f k8s/hpa.yaml
 ```
+
+Argo CD self-healing will recreate a managed HPA while it remains declared
+in Git. Permanent removal requires a reviewed Git change and an explicit
+review of deletion/pruning behavior.
 
 Remove the monitoring release only when the entire local monitoring stack is
 no longer needed:

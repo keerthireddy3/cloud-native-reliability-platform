@@ -8,7 +8,9 @@ ENV PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus-multiproc
 
 COPY requirements.txt .
 
-RUN pip install --no-cache-dir -r requirements.txt
+# Upgrade the base image's vulnerable setuptools to the fixed version
+# identified in the baseline Trivy report (including lower-severity findings).
+RUN python -m pip install --no-cache-dir "setuptools==84.1.0" -r requirements.txt
 
 COPY app.py gunicorn.conf.py ./
 

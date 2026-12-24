@@ -54,7 +54,7 @@ data:
           "id": 1,
           "options": {
             "colorMode": "value",
-            "graphMode": "area",
+            "graphMode": "none",
             "justifyMode": "auto",
             "orientation": "auto",
             "reduceOptions": {
@@ -68,13 +68,16 @@ data:
           },
           "targets": [
             {
-              "expr": "count(up{job=\"reliability-api\"} == 1)",
+              "expr": "count(up{namespace=\"reliability\",job=\"reliability-api\"} == 1) or vector(0)",
               "legendFormat": "Healthy targets",
-              "refId": "A"
+              "refId": "A",
+              "instant": true,
+              "range": false
             }
           ],
-          "title": "Application Availability",
-          "type": "stat"
+          "title": "Healthy Prometheus Targets",
+          "type": "stat",
+          "description": "Current number of healthy reliability-api scrape targets; this is not an availability percentage."
         },
         {
           "datasource": {
@@ -96,13 +99,14 @@ data:
           "id": 2,
           "targets": [
             {
-              "expr": "sum by (exported_endpoint) (rate(http_requests_total{job=\"reliability-api\"}[5m]))",
+              "expr": "sum by (exported_endpoint) (rate(http_requests_total{namespace=\"reliability\",job=\"reliability-api\"}[5m]))",
               "legendFormat": "{{exported_endpoint}}",
               "refId": "A"
             }
           ],
-          "title": "Requests per Second",
-          "type": "timeseries"
+          "title": "Requests per Second by Route",
+          "type": "timeseries",
+          "description": "Includes /health probes and /metrics scrapes; not customer traffic alone."
         },
         {
           "datasource": {
@@ -126,18 +130,19 @@ data:
           "id": 3,
           "targets": [
             {
-              "expr": "sum by (exported_endpoint) (rate(http_requests_total{job=\"reliability-api\",status=~\"4..\"}[5m])) / ignoring(exported_endpoint) group_left sum(rate(http_requests_total{job=\"reliability-api\"}[5m])) * 100",
+              "expr": "(sum by (exported_endpoint) (rate(http_requests_total{namespace=\"reliability\",job=\"reliability-api\",status=~\"4..\"}[5m])) or on (exported_endpoint) (0 * sum by (exported_endpoint) (rate(http_requests_total{namespace=\"reliability\",job=\"reliability-api\"}[5m])))) / (sum by (exported_endpoint) (rate(http_requests_total{namespace=\"reliability\",job=\"reliability-api\"}[5m])) > 0) * 100",
               "legendFormat": "4xx {{exported_endpoint}}",
               "refId": "A"
             },
             {
-              "expr": "sum by (exported_endpoint) (rate(http_requests_total{job=\"reliability-api\",status=~\"5..\"}[5m])) / ignoring(exported_endpoint) group_left sum(rate(http_requests_total{job=\"reliability-api\"}[5m])) * 100",
+              "expr": "(sum by (exported_endpoint) (rate(http_requests_total{namespace=\"reliability\",job=\"reliability-api\",status=~\"5..\"}[5m])) or on (exported_endpoint) (0 * sum by (exported_endpoint) (rate(http_requests_total{namespace=\"reliability\",job=\"reliability-api\"}[5m])))) / (sum by (exported_endpoint) (rate(http_requests_total{namespace=\"reliability\",job=\"reliability-api\"}[5m])) > 0) * 100",
               "legendFormat": "5xx {{exported_endpoint}}",
               "refId": "B"
             }
           ],
-          "title": "HTTP 4xx and 5xx Error Rates",
-          "type": "timeseries"
+          "title": "HTTP 4xx and 5xx Error Rates by Route",
+          "type": "timeseries",
+          "description": "Each route's error rate uses its own request rate as denominator. Returns no data when a route has no traffic."
         },
         {
           "datasource": {
@@ -159,12 +164,12 @@ data:
           "id": 4,
           "targets": [
             {
-              "expr": "histogram_quantile(0.95, sum by (le, exported_endpoint) (rate(http_request_duration_seconds_bucket{job=\"reliability-api\"}[5m]))) * 1000",
+              "expr": "histogram_quantile(0.95, sum by (le, exported_endpoint) (rate(http_request_duration_seconds_bucket{namespace=\"reliability\",job=\"reliability-api\"}[5m]))) * 1000",
               "legendFormat": "P95 {{exported_endpoint}}",
               "refId": "A"
             }
           ],
-          "title": "P95 Request Latency",
+          "title": "P95 Request Latency by Route",
           "type": "timeseries"
         },
         {
@@ -189,11 +194,24 @@ data:
             {
               "expr": "kube_deployment_status_replicas_available{namespace=\"reliability\",deployment=\"reliability-api\"}",
               "legendFormat": "Available replicas",
-              "refId": "A"
+              "refId": "A",
+              "instant": true,
+              "range": false
             }
           ],
           "title": "Available Deployment Replicas",
-          "type": "stat"
+          "type": "stat",
+          "options": {
+            "colorMode": "value",
+            "graphMode": "none",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
         },
         {
           "datasource": {
@@ -216,12 +234,13 @@ data:
           "targets": [
             {
               "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"reliability\",pod=~\"reliability-api-.+\",container=\"api\"}[5m])) / sum(kube_pod_container_resource_requests{namespace=\"reliability\",pod=~\"reliability-api-.+\",container=\"api\",resource=\"cpu\"}) * 100",
-              "legendFormat": "CPU utilization",
+              "legendFormat": "CPU / requests",
               "refId": "A"
             }
           ],
-          "title": "Container CPU Utilization",
-          "type": "timeseries"
+          "title": "CPU Utilization (% of Requests)",
+          "type": "timeseries",
+          "description": "Aggregate CPU usage divided by configured CPU requests; may exceed 100%."
         },
         {
           "datasource": {
@@ -244,12 +263,13 @@ data:
           "targets": [
             {
               "expr": "sum(container_memory_working_set_bytes{namespace=\"reliability\",pod=~\"reliability-api-.+\",container=\"api\"}) / sum(kube_pod_container_resource_requests{namespace=\"reliability\",pod=~\"reliability-api-.+\",container=\"api\",resource=\"memory\"}) * 100",
-              "legendFormat": "Memory utilization",
+              "legendFormat": "Memory / requests",
               "refId": "A"
             }
           ],
-          "title": "Container Memory Utilization",
-          "type": "timeseries"
+          "title": "Memory Working Set (% of Requests)",
+          "type": "timeseries",
+          "description": "Aggregate container memory working set divided by configured memory requests."
         }
       ],
       "refresh": "30s",
@@ -262,12 +282,12 @@ data:
         "list": []
       },
       "time": {
-        "from": "now-6h",
+        "from": "now-15m",
         "to": "now"
       },
       "timepicker": {},
       "timezone": "",
       "title": "Reliability API",
       "uid": "reliability-api",
-      "version": 1
+      "version": 2
     }

@@ -13,6 +13,8 @@ The local load test exercised the `reliability-api` HPA with:
 - CPU target: 50% of requests
 - Scale-down stabilization: 60 seconds
 
+In the initial bounded lab exercise (the original generator was eventually
+terminated by its active deadline), the HPA successfully scaled up and down.
 Verified sequence:
 
 ```text
@@ -25,7 +27,7 @@ Peak observed HPA CPU utilization was:
 198% of requests
 ```
 
-The corrected load generator:
+In a separate run, the corrected load generator:
 
 - Ran for 150 seconds
 - Completed in 2 minutes 34 seconds
@@ -35,7 +37,14 @@ The corrected load generator:
 
 The original generator ran indefinitely and was terminated by the Kubernetes
 deadline. The corrected generator exits cleanly before the deadline and reports
-each worker's failure count.
+each worker's failure count. The Job drove the `/health` endpoint, not a
+representative production workload. Completion alone is not a request-success
+assertion; all 16 worker summaries were inspected in the corrected run.
+
+The original Grafana capture shows three available replicas under local
+load. It predates the dashboard query/label correction and includes health
+and metrics traffic. The screenshot is retained privately pending separate
+approval for inclusion in the repository.
 
 ## Prometheus health
 
@@ -61,8 +70,10 @@ alert condition was then triggered and verified to:
 1. Enter the firing state.
 2. Recover when the triggering condition was removed.
 
-This validated alert evaluation and recovery behavior only. External alert
-delivery, paging, and notification integrations were not tested.
+The screenshots show the synthetic demo rule firing and then inactive,
+while the three application alert rules remained inactive. This validated
+alert evaluation and recovery behavior only. External alert delivery,
+paging, and notification integrations were not tested.
 
 ## Argo CD
 
@@ -95,14 +106,27 @@ The HPA and Job were accepted by the server. The load-test Job was also
 validated with a temporary name because Kubernetes rejects updates to an
 existing Job's immutable pod template.
 
-YAML parsing and embedded Grafana dashboard JSON parsing were verified.
-Prometheus API queries for the dashboard and alert expressions were accepted.
+YAML parsing and embedded Grafana dashboard JSON parsing were verified for
+the original lab manifests. Prometheus API queries for the original dashboard
+and alert expressions were accepted. The proposed dashboard query corrections
+require a fresh local Prometheus/Grafana check before they can be described as
+live-validated.
+
+## Automated CI validation
+
+[CI run #34](https://github.com/keerthireddy3/cloud-native-reliability-platform/actions/runs/51508098055)
+on main commit `957866aaa2da95f7468d1bd7005242e53855ab0a` passed three
+unit tests (`test_home`, `test_health`, `test_metrics`), Docker build and
+health/endpoint validation, the Trivy scan/report upload, and GHCR publishing.
+The tests provide basic API and instrumentation coverage, not a production
+reliability guarantee.
 
 ## Security validation
 
 The CI workflow uses the official Trivy action pinned to a verified commit.
-It scans the built image for HIGH and CRITICAL vulnerabilities and uploads a
-SARIF report as a GitHub Actions artifact.
+It requests HIGH and CRITICAL vulnerabilities for the built CI image and uploads a
+SARIF report as a GitHub Actions artifact. Trivy's SARIF output includes all
+severities in the observed run.
 
 Trivy is report-only in the current pipeline:
 
@@ -111,12 +135,56 @@ Trivy is report-only in the current pipeline:
 
 This is a baseline reporting mode, not a vulnerability-blocking policy.
 
+### Original scan baseline
+
+The SARIF artifact from CI run #34 contained 217 vulnerability occurrences
+(not 217 distinct CVEs):
+
+| Severity | Occurrences |
+| --- | ---: |
+| Critical | 0 |
+| High | 54 |
+| Medium | 72 |
+| Low | 69 |
+| Unknown | 22 |
+
+Of the 54 high occurrences, 53 were OS-package findings for which this report
+listed no fixed version. The remaining high finding was setuptools 70.3.0
+(CVE-2025-47273; fixed in 78.1.1). The same package had medium and low findings
+with fixed versions 83.0.0 and 84.1.0 respectively. The proposed container
+change pins setuptools 84.1.0 to address those reported package findings;
+a new successful build and SARIF scan must confirm the result. The remaining
+OS findings require ongoing base-image review; "no fixed version" in this
+report does not prove the packages are safe or unfixable forever.
+
+The scanned CI image is not proof of the vulnerability status of the
+older image explicitly referenced by `k8s/deployment.yaml`. The publish job
+rebuilds its image; exact digest promotion is a future improvement.
+
+### Before public sharing
+
+Run a dedicated redacted secret scan of the complete Git history on the
+personal clone (for example, after installing Gitleaks from its official
+release):
+
+```bash
+gitleaks git . --redact --no-banner
+```
+
+Review the results privately, revoke and rotate any exposed secret, and
+remediate history as needed before changing visibility. A limited audit of
+common credential patterns is not a substitute for a dedicated scanner.
+Review screenshots for personal details and credentials, and confirm image
+package access separately from repository visibility. Keep the repository
+private until these checks are complete.
+
 ## Known limitations
 
 - The environment is a personal, single-node Docker Desktop lab.
 - No cloud HA, multi-node resilience, or production SLA is claimed.
 - Prometheus storage is not persistent.
 - External alert delivery was not tested.
-- The current worktree's `test_app.py` contains no test cases.
+- Three application tests passed in CI; broader behavior and live dashboard
+  query validation remain outside that test suite.
 - Trivy findings are report-only until a remediation and enforcement policy is
   established.
