@@ -111,7 +111,9 @@ data:
           },
           "fieldConfig": {
             "defaults": {
-              "unit": "percentunit"
+              "max": 100,
+              "min": 0,
+              "unit": "percent"
             },
             "overrides": []
           },
@@ -124,12 +126,12 @@ data:
           "id": 3,
           "targets": [
             {
-              "expr": "sum by (exported_endpoint) (rate(http_requests_total{job=\"reliability-api\",status=~\"4..\"}[5m])) / ignoring(exported_endpoint) group_left sum(rate(http_requests_total{job=\"reliability-api\"}[5m]))",
+              "expr": "sum by (exported_endpoint) (rate(http_requests_total{job=\"reliability-api\",status=~\"4..\"}[5m])) / ignoring(exported_endpoint) group_left sum(rate(http_requests_total{job=\"reliability-api\"}[5m])) * 100",
               "legendFormat": "4xx {{exported_endpoint}}",
               "refId": "A"
             },
             {
-              "expr": "sum by (exported_endpoint) (rate(http_requests_total{job=\"reliability-api\",status=~\"5..\"}[5m])) / ignoring(exported_endpoint) group_left sum(rate(http_requests_total{job=\"reliability-api\"}[5m]))",
+              "expr": "sum by (exported_endpoint) (rate(http_requests_total{job=\"reliability-api\",status=~\"5..\"}[5m])) / ignoring(exported_endpoint) group_left sum(rate(http_requests_total{job=\"reliability-api\"}[5m])) * 100",
               "legendFormat": "5xx {{exported_endpoint}}",
               "refId": "B"
             }
