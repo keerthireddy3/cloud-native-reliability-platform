@@ -1,0 +1,271 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: reliability-api
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+
+data:
+  reliability-api.json: |-
+    {
+      "annotations": {
+        "list": []
+      },
+      "editable": true,
+      "graphTooltip": 1,
+      "id": null,
+      "links": [],
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "green",
+                    "value": 2
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 0,
+            "y": 0
+          },
+          "id": 1,
+          "options": {
+            "colorMode": "value",
+            "graphMode": "area",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "expr": "count(up{job=\"reliability-api\"} == 1)",
+              "legendFormat": "Healthy targets",
+              "refId": "A"
+            }
+          ],
+          "title": "Application Availability",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 9,
+            "x": 6,
+            "y": 0
+          },
+          "id": 2,
+          "targets": [
+            {
+              "expr": "sum by (exported_endpoint) (rate(http_requests_total{job=\"reliability-api\"}[5m]))",
+              "legendFormat": "{{exported_endpoint}}",
+              "refId": "A"
+            }
+          ],
+          "title": "Requests per Second",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 9,
+            "x": 15,
+            "y": 0
+          },
+          "id": 3,
+          "targets": [
+            {
+              "expr": "sum by (exported_endpoint) (rate(http_requests_total{job=\"reliability-api\",status=~\"4..\"}[5m])) / ignoring(exported_endpoint) group_left sum(rate(http_requests_total{job=\"reliability-api\"}[5m]))",
+              "legendFormat": "4xx {{exported_endpoint}}",
+              "refId": "A"
+            },
+            {
+              "expr": "sum by (exported_endpoint) (rate(http_requests_total{job=\"reliability-api\",status=~\"5..\"}[5m])) / ignoring(exported_endpoint) group_left sum(rate(http_requests_total{job=\"reliability-api\"}[5m]))",
+              "legendFormat": "5xx {{exported_endpoint}}",
+              "refId": "B"
+            }
+          ],
+          "title": "HTTP 4xx and 5xx Error Rates",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 8
+          },
+          "id": 4,
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum by (le, exported_endpoint) (rate(http_request_duration_seconds_bucket{job=\"reliability-api\"}[5m]))) * 1000",
+              "legendFormat": "P95 {{exported_endpoint}}",
+              "refId": "A"
+            }
+          ],
+          "title": "P95 Request Latency",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 12,
+            "y": 8
+          },
+          "id": 5,
+          "targets": [
+            {
+              "expr": "kube_deployment_status_replicas_available{namespace=\"reliability\",deployment=\"reliability-api\"}",
+              "legendFormat": "Available replicas",
+              "refId": "A"
+            }
+          ],
+          "title": "Available Deployment Replicas",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 6,
+            "x": 18,
+            "y": 8
+          },
+          "id": 6,
+          "targets": [
+            {
+              "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"reliability\",pod=~\"reliability-api-.+\",container=\"api\"}[5m])) / sum(kube_pod_container_resource_requests{namespace=\"reliability\",pod=~\"reliability-api-.+\",container=\"api\",resource=\"cpu\"}) * 100",
+              "legendFormat": "CPU utilization",
+              "refId": "A"
+            }
+          ],
+          "title": "Container CPU Utilization",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 16
+          },
+          "id": 7,
+          "targets": [
+            {
+              "expr": "sum(container_memory_working_set_bytes{namespace=\"reliability\",pod=~\"reliability-api-.+\",container=\"api\"}) / sum(kube_pod_container_resource_requests{namespace=\"reliability\",pod=~\"reliability-api-.+\",container=\"api\",resource=\"memory\"}) * 100",
+              "legendFormat": "Memory utilization",
+              "refId": "A"
+            }
+          ],
+          "title": "Container Memory Utilization",
+          "type": "timeseries"
+        }
+      ],
+      "refresh": "30s",
+      "schemaVersion": 39,
+      "tags": [
+        "reliability-api",
+        "prometheus"
+      ],
+      "templating": {
+        "list": []
+      },
+      "time": {
+        "from": "now-6h",
+        "to": "now"
+      },
+      "timepicker": {},
+      "timezone": "",
+      "title": "Reliability API",
+      "uid": "reliability-api",
+      "version": 1
+    }
