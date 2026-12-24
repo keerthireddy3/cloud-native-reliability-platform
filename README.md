@@ -13,12 +13,14 @@ not represent a production deployment or a cloud high-availability platform.
 
 | Validation | Observed result |
 | --- | --- |
-| Kubernetes HPA | Scaled from 2 to 3 replicas under load, then returned to 2 |
-| Peak HPA CPU | 198% of CPU requests (not host CPU usage) |
+| HPA scaling and peak CPU | Peak HPA CPU utilization reached 198% of configured CPU requests. Under load, the HPA scaled from 2 to 3 replicas, then returned to 2. |
 | Corrected local load test | Completed in 2m34s; all 16 workers reported zero request failures |
 | GitOps | Argo CD Synced and Healthy |
 | Alerting | Synthetic alert fired and recovered in Prometheus |
-| Automated tests | 3 tests passed in [CI run #34](https://github.com/keerthireddy3/cloud-native-reliability-platform/actions/runs/51508098055) |
+| Automated tests | 3 tests passed in [CI run #34](https://github.com/keerthireddy3/cloud-native-reliability-platform/actions/runs/51508098055) and the [hardened image PR build](https://github.com/keerthireddy3/cloud-native-reliability-platform/actions/runs/51517387623) |
+| Dashboard queries | All 8 revised PromQL expressions returned success and data against the live local Prometheus API |
+| Container security | Three setuptools vulnerability occurrences removed from the hardened CI image; 53 high OS-package occurrences remain in the verified report |
+| Git history scan | Gitleaks scanned 22 commits in the fetched local refs and reported no leaks; re-scan final refs before publication |
 
 See the [validation report](docs/validation.md) for test scope, observed results,
 security findings, and limitations, and the [incident runbook](docs/incident-runbook.md)
@@ -67,29 +69,54 @@ passed live Prometheus API validation.
 ## Architecture
 
 ```mermaid
-flowchart LR
-    Dev[Developer] --> Repo[GitHub repository]
-    Repo --> CI[GitHub Actions]
-    CI --> Image[GHCR image]
-    Repo --> Argo[Argo CD]
-    Argo --> K8s[Docker Desktop Kubernetes]
-    Image --> Deployment[reliability-api Deployment]
-    K8s --> Deployment
-    Deployment --> Service[reliability-api Service]
-    HPA[HorizontalPodAutoscaler] --> Deployment
-    MetricsServer[Metrics Server] --> HPA
-    Service --> Prometheus[Prometheus]
-    ServiceMonitor[ServiceMonitor] --> Prometheus
-    KSM[kube-state-metrics] --> Prometheus
-    Prometheus --> Grafana[Grafana dashboard]
-    Prometheus --> Alertmanager[Alertmanager]
-    Prometheus --> Rules[PrometheusRule]
-    LoadJob[Load-test Job] --> Service
+flowchart TB
+    subgraph CICD["CI/CD and container registry"]
+        direction LR
+        Dev["Developer"] -->|Push or pull request| Repo["GitHub repository"]
+        Repo -->|Triggers workflow| CI["GitHub Actions: tests, Docker, Trivy"]
+        CI -->|Publishes on main only| Image["GHCR image registry"]
+    end
+
+    subgraph GITOPS["GitOps"]
+        Argo["Argo CD Application"]
+    end
+
+    subgraph APP["Docker Desktop Kubernetes: application and autoscaling"]
+        direction LR
+        LoadJob["Manual load-test Job"] -->|HTTP /health| Service["ClusterIP Service"]
+        Service -->|Routes HTTP to pods| Deployment["reliability-api Deployment: Flask / Gunicorn"]
+        MetricsServer["Metrics Server"] -->|Pod CPU resource metrics| HPA["HPA: 2-3 replicas, CPU target 50%"]
+        HPA -->|Adjusts desired replicas| Deployment
+    end
+
+    subgraph OBS["Docker Desktop Kubernetes: observability"]
+        direction LR
+        ServiceMonitor["ServiceMonitor"] -->|Scrape configuration| Prometheus["Prometheus"]
+        KSM["kube-state-metrics"] -->|Kubernetes object metrics| Prometheus
+        Rules["PrometheusRule"] -->|Alert rule configuration| Prometheus
+        Prometheus -->|PromQL query results| Grafana["Grafana dashboard"]
+        Prometheus -->|Alert events| Alertmanager["Alertmanager"]
+    end
+
+    Repo -->|Desired manifests from main:k8s| Argo
+    Argo -->|Reconciles application manifests| Deployment
+    Image -->|Referenced image pulled for pods| Deployment
+    Deployment -->|Application /metrics via discovered endpoints| Prometheus
 ```
 
-The `k8s` directory is the Argo CD watched path. The load-test Job lives in
-`tests`, outside that path, so it is not managed by the application
-sync.
+**Ownership and data flow:** GitHub Actions tests, builds and scans the
+candidate image; only pushes to `main` publish images to GHCR. Kubernetes
+pulls the image explicitly referenced in the Deployment manifest. Argo CD
+runs in the local cluster and reconciles the resources declared in
+`main:k8s`, including the Deployment, Service, HPA, ServiceMonitor,
+PrometheusRule and Grafana dashboard ConfigMap. The monitoring stack
+itself is installed separately with Helm.
+
+The ServiceMonitor selects the application's labeled Service and configures
+Prometheus to scrape the discovered pod endpoints. Prometheus evaluates the
+PrometheusRule expressions, serves queries to Grafana and sends alerts to
+Alertmanager. The load-test Job is manually run from `tests`, outside the
+Argo CD watched path. The HPA manages replica count independently of Argo CD.
 
 ## Repository structure
 
@@ -132,9 +159,10 @@ Application metrics include:
 - `http_request_duration_seconds` histogram
 - `http_errors_total{method,endpoint,status}`
 
-The Gunicorn configuration cleans and aggregates the Prometheus multiprocess
-directory at startup and marks exited workers dead. The container runs as
-UID/GID 10001 and preserves the existing health check.
+The Gunicorn startup hook cleans the Prometheus multiprocess directory
+and its worker-exit hook marks exited workers dead. The Prometheus client
+aggregates worker metrics when `/metrics` is scraped. The container runs
+as UID/GID 10001 and retains its HTTP health check.
 
 ## Local setup
 
@@ -150,8 +178,7 @@ UID/GID 10001 and preserves the existing health check.
 Confirm the local context:
 
 ```bash
-kubectl config use-context docker-desktop
-kubectl cluster-info
+kubectl --context docker-desktop cluster-info
 ```
 
 ### Clone and run the application locally
@@ -319,11 +346,11 @@ loopback. Do not expose administration UIs or credentials publicly.
 The load test is intentionally outside the Argo CD watched directory:
 
 ```bash
-kubectl apply -f tests/load-test-job.yaml
-kubectl wait --for=condition=complete job/reliability-api-load-test \
+kubectl --context docker-desktop apply -f tests/load-test-job.yaml
+kubectl --context docker-desktop wait --for=condition=complete job/reliability-api-load-test \
   -n reliability --timeout=200s
-kubectl logs job/reliability-api-load-test -n reliability
-kubectl delete -f tests/load-test-job.yaml
+kubectl --context docker-desktop logs job/reliability-api-load-test -n reliability
+kubectl --context docker-desktop delete -f tests/load-test-job.yaml
 ```
 
 The Job uses 16 concurrent workers, a 150-second generator duration, a
@@ -362,7 +389,7 @@ new CI build does not automatically change that reference.
 
 Prometheus discovers the application through `ServiceMonitor`, which selects
 the Service label `app: reliability-api`. The scrape endpoint is named port
-`http`, path `/metrics`, interval 15 seconds, and timeout 5 seconds.
+`http`, path `/metrics`, interval of 15 seconds, and timeout of 5 seconds.
 
 The Grafana dashboard uses datasource UID `prometheus` and includes:
 
@@ -392,8 +419,14 @@ The HPA targets Deployment `reliability-api`:
 
 - Minimum replicas: 2
 - Maximum replicas: 3
-- CPU target: 50% average utilization
+- CPU target: 50% average utilization relative to requests
+- Container CPU request: 100m; limit: 500m
 - Scale-down stabilization: 60 seconds
+
+The observed peak of 198% is normalized to configured CPU requests,
+equivalent to approximately 198m average CPU usage per pod at the
+100m request. It is not host CPU utilization or a percentage of the
+container CPU limit.
 
 Argo CD ignores only `/spec/replicas` for this Deployment, allowing the HPA to
 manage replica count while preserving self-healing for other fields.
@@ -404,13 +437,19 @@ manage replica count while preserving self-healing for other fields.
 - Privilege escalation is disabled and Linux capabilities are dropped.
 - Kubernetes resource requests and limits are defined.
 - Dependencies and the Trivy action are pinned.
-- The image scan requests HIGH and CRITICAL findings; the SARIF report includes all severities.
-- The [validation report](docs/validation.md#security-validation) records the original vulnerability baseline and remaining review requirements.
+- The hardened CI image checks dependency consistency and removes build-only
+  pip after dependency installation; setuptools is pinned to 84.1.0.
+- The image scan requests HIGH and CRITICAL findings; the verified SARIF
+  report includes all severities.
+- The [validation report](docs/validation.md#security-validation) records
+  the original vulnerability baseline, verified targeted remediation, and
+  residual OS-package findings.
 - Trivy currently uses report-only mode; findings do not block publishing.
 - Grafana credentials are chart-generated rather than committed.
-- Credentials and employer information must not be committed. The audit's
-  limited pattern review did not find common credentials; full-history secret
-  scanning is required before any change to public visibility.
+- Credentials and employer information must not be committed. A redacted
+  Gitleaks scan of the local refs reported no leaks across 22 scanned
+  commits. This is not a guarantee; repeat the scan of final refs and
+  complete a privacy review before changing visibility.
 - The local Metrics Server TLS exception is intentionally limited to Docker
   Desktop and must not be used in production.
 

@@ -10,22 +10,19 @@ The local load test exercised the `reliability-api` HPA with:
 
 - Minimum replicas: 2
 - Maximum replicas: 3
-- CPU target: 50% of requests
+- CPU target: 50% average utilization relative to requests
+- Container CPU request: 100m; limit: 500m
 - Scale-down stabilization: 60 seconds
 
-In the initial bounded lab exercise (the original generator was eventually
-terminated by its active deadline), the HPA successfully scaled up and down.
-Verified sequence:
+The initial load generator was stopped by the Job's active deadline, but
+the HPA successfully scaled up and down during this exercise.
 
-```text
-HPA replicas: 2 -> 3 -> 2
-```
+**Peak HPA CPU utilization reached 198% of configured CPU requests. Under
+load, the HPA scaled from 2 to 3 replicas, then returned to 2.**
 
-Peak observed HPA CPU utilization was:
-
-```text
-198% of requests
-```
+With a 100m request per pod, the observed utilization corresponds to
+approximately 198m of average CPU usage per pod. It is not a percentage
+of host CPU usage or the container CPU limit.
 
 In a separate run, the corrected load generator:
 
@@ -35,9 +32,9 @@ In a separate run, the corrected load generator:
 - Reported zero failures from all 16 workers
 - Stayed within the 180-second Kubernetes active deadline
 
-The original generator ran indefinitely and was terminated by the Kubernetes
-deadline. The corrected generator exits cleanly before the deadline and reports
-each worker's failure count. The Job drove the `/health` endpoint, not a
+The original generator ran until Kubernetes terminated the Job on deadline.
+The corrected generator exits cleanly before the deadline and reports each
+worker's failure count. The Job drove the `/health` endpoint, not a
 representative production workload. Completion alone is not a request-success
 assertion; all 16 worker summaries were inspected in the corrected run.
 
@@ -60,9 +57,11 @@ The application metrics and labels were inspected directly:
 - `kube_deployment_status_replicas_available`
 - Container CPU and memory metrics
 
-The application route label is `exported_endpoint`; Prometheus reserves
-`endpoint` for the ServiceMonitor port. Dashboard and alert queries use
-`exported_endpoint` where route-level labels are required.
+The exported application route label `endpoint` collides with the
+ServiceMonitor target label `endpoint`. Under the default scrape label
+handling, Prometheus renames the exported route label to
+`exported_endpoint`. The dashboard uses `exported_endpoint` for
+route-level queries; the application alert rules aggregate across routes.
 
 ## Synthetic alert validation
 
@@ -99,10 +98,10 @@ ignores only the `reliability-api` Deployment `/spec/replicas` field and uses
 `RespectIgnoreDifferences=true`, allowing HPA replica changes without
 self-healing reverting them.
 
-## Manifest validation
+## Manifest and dashboard query validation
 
-Changed Kubernetes manifests were validated with server-side dry-run against
-the `docker-desktop` context.
+During the original lab, changed Kubernetes manifests were validated with
+server-side dry-run against the `docker-desktop` context.
 
 Representative validation:
 
@@ -145,8 +144,9 @@ a separately approved deployment remains pending.
 on main commit `957866aaa2da95f7468d1bd7005242e53855ab0a` passed three
 unit tests (`test_home`, `test_health`, `test_metrics`), Docker build and
 health/endpoint validation, the Trivy scan/report upload, and GHCR publishing.
-The tests provide basic API and instrumentation coverage, not a production
-reliability guarantee.
+The [hardened image PR build](https://github.com/keerthireddy3/cloud-native-reliability-platform/actions/runs/51517387623)
+passed the same checks; publishing was skipped as intended. The tests provide
+basic API and instrumentation coverage, not a production reliability guarantee.
 
 ## Security validation
 
