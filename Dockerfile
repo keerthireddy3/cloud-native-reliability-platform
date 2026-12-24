@@ -8,9 +8,12 @@ ENV PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus-multiproc
 
 COPY requirements.txt .
 
-# Upgrade the base image's vulnerable setuptools to the fixed version
-# identified in the baseline Trivy report (including lower-severity findings).
-RUN python -m pip install --no-cache-dir "setuptools==84.1.0" -r requirements.txt
+# Install the fixed setuptools release and application dependencies, then
+# remove pip itself (including its vendored packages) from the runtime image.
+# The running Flask/Gunicorn service does not install packages.
+RUN python -m pip install --no-cache-dir "setuptools==84.1.0" -r requirements.txt \
+    && python -m pip check \
+    && python -m pip uninstall --yes pip
 
 COPY app.py gunicorn.conf.py ./
 
